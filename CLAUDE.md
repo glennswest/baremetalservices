@@ -22,8 +22,10 @@ initramfs + Go agent (`main.go`) exposing hardware, disk, SMART, IPMI, BIOS
 2. [x] a611bfc8fc8b: escape device strings in the web UI, including action
        arguments; escape other interpolated system and command output too.
 3. [x] Unit regressions for both findings.
-4. [ ] One `sc-build --wait test/run.sh` and one QEMU boot test round for both
-       goldens; request images and close #50 with the verification result.
+4. [x] `sc-build --wait test/run.sh` passed at f06a408 (job 635df6f11c):
+       go vet and go test, then QEMU boots of the maintenance disk, UEFI ISO
+       and BIOS ISO, all PASS. The first run caught a wrong expected escape
+       sequence in the regression test; f06a408 corrected the assertion.
 
 ### Issue #47 — all-disks wipe took the boot sticks (P0, master, done 2026-11-26)
 C2NR0Q2 (Dell R230) and server8 (X9): `POST /disks/wipe` from the -maint

@@ -6,6 +6,7 @@
 - **fix(disks):** While a disk operation holds the lock, `GET /disks` now gives every uninspected disk a `wipe_all_skips` reason instead of implying the disk would be wiped (finding 21d2d6c32ebc, #50).
 - **fix(webui):** Escape disk identity and SMART strings in the dashboard and JavaScript action arguments, along with other displayed system, network and command output (finding a611bfc8fc8b, #50).
 - **test:** Add regressions for an uninspected internal disk and crafted disk strings (#50).
+- **test:** `sc-build --wait test/run.sh` passed at f06a408 (job 635df6f11c): go vet, go test, and QEMU boots of the maintenance disk and both ISO modes.
 
 ### 2026-11-26
 - **fix(test):** `test/run.sh` ran `go vet ./... && go test ./...` under `set -e`, which does not stop on a failed `go vet` (the first command of an `&&` list), so a unit-test build failure still ended in "all PASS". They are now two commands. It showed up on #47's first run (a name clash in the tests, fixed); earlier runs printed no vet error.
