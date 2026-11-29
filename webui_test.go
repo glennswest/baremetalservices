@@ -105,8 +105,8 @@ func TestDiskTableRowEscapesDeviceStrings(t *testing.T) {
 		t.Fatalf("unescaped disk field in row: %s", row)
 	}
 	if !strings.Contains(row, `&lt;img src=x onerror=alert(1)&gt;`) ||
-		!strings.Contains(row, `diskAction('wipe','sda\u0027`) ||
-		!strings.Contains(row, `diskAction('secure-erase','sda\u0027`) {
+		!strings.Contains(row, `diskAction('wipe','sda\&#39;`) ||
+		!strings.Contains(row, `diskAction('secure-erase','sda\&#39;`) {
 		t.Fatalf("escaped text or action missing: %s", row)
 	}
 }
