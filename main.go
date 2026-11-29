@@ -1512,7 +1512,6 @@ func handleDiskPartition(w http.ResponseWriter, r *http.Request) {
 		sendJSON(w, status, APIResponse{Status: "error", Error: msg})
 		return
 	}
-
 	devPath := "/dev/" + dev
 	results := make(map[string]string)
 
@@ -1617,6 +1616,10 @@ func handleDiskSecureErase(w http.ResponseWriter, r *http.Request) {
 		sendJSON(w, status, APIResponse{Status: "error", Error: msg})
 		return
 	}
+	if _, err := os.Stat(filepath.Join(sysBlockDir, dev, "size")); err != nil {
+		sendJSON(w, http.StatusBadRequest, APIResponse{Status: "error", Error: "Secure erase works on whole disks only"})
+		return
+	}
 
 	devPath := "/dev/" + dev
 	results := make(map[string]string)
@@ -1624,16 +1627,34 @@ func handleDiskSecureErase(w http.ResponseWriter, r *http.Request) {
 	// NVMe secure erase
 	if strings.HasPrefix(dev, "nvme") {
 		results["method"] = "nvme-format"
-		if out, err := runCommand("nvme", "format", devPath, "--ses=1"); err != nil {
+		out, formatErr := secureEraseCommand("nvme", "format", devPath, "--ses=1")
+		if formatErr != nil {
 			results["error"] = strings.TrimSpace(out)
-			// Fallback to blkdiscard
-			results["method"] = "blkdiscard (nvme format failed)"
-			if out2, err2 := runCommand("blkdiscard", devPath); err2 != nil {
-				results["blkdiscard_error"] = strings.TrimSpace(out2)
-				sendJSON(w, http.StatusInternalServerError, APIResponse{Status: "error", Error: "Secure erase failed", Data: results})
-				return
+			results["method"] = "blkdiscard+zero (nvme format failed)"
+			if out2, err2 := secureEraseCommand("blkdiscard", devPath); err2 == nil {
+				results["blkdiscard"] = "success"
+			} else {
+				results["blkdiscard"] = strings.TrimSpace(out2)
 			}
 		}
+		size, err := blockDeviceSize(dev)
+		if err == nil {
+			results["size_bytes"] = strconv.FormatInt(size, 10)
+			if formatErr != nil {
+				err = secureEraseZeroAndVerify(devPath, size)
+			} else {
+				err = secureEraseVerifyZeroed(devPath, size)
+			}
+		}
+		if err != nil {
+			results["verification_error"] = err.Error()
+			sendJSON(w, http.StatusInternalServerError, APIResponse{Status: "error", Error: "NVMe secure erase failed: " + err.Error(), Data: results})
+			return
+		}
+		if formatErr != nil {
+			results["zero"] = "success"
+		}
+		results["verified"] = fmt.Sprintf("zero at %d points (head, tail, between)", len(eraseSampleOffsets(size)))
 		results["status"] = "success"
 		sendJSON(w, http.StatusOK, APIResponse{Status: "ok", Message: "NVMe secure erase complete", Data: results})
 		return
@@ -1643,14 +1664,14 @@ func handleDiskSecureErase(w http.ResponseWriter, r *http.Request) {
 	results["method"] = "ata-secure-erase"
 
 	// Check if drive supports secure erase
-	hdparmOut, _ := runStdout("hdparm", "-I", devPath)
+	hdparmOut, _ := secureEraseIdentify("hdparm", "-I", devPath)
 	if !strings.Contains(hdparmOut, "supported: enhanced erase") && !strings.Contains(hdparmOut, "supported") {
 		// Check basic support
 		if !strings.Contains(hdparmOut, "Security") {
 			// No ATA security: discard (best effort), then zero the whole
 			// device and read it back (zeroAndVerify, finding 516e4f885acb).
 			results["method"] = "blkdiscard+zero (no ATA secure erase support)"
-			if out, err := runCommand("blkdiscard", devPath); err == nil {
+			if out, err := secureEraseCommand("blkdiscard", devPath); err == nil {
 				results["blkdiscard"] = "success"
 			} else {
 				results["blkdiscard"] = strings.TrimSpace(out)
@@ -1658,7 +1679,7 @@ func handleDiskSecureErase(w http.ResponseWriter, r *http.Request) {
 			size, err := blockDeviceSize(dev)
 			if err == nil {
 				results["size_bytes"] = strconv.FormatInt(size, 10)
-				err = zeroAndVerify(devPath, size)
+				err = secureEraseZeroAndVerify(devPath, size)
 			}
 			if err != nil {
 				results["zero"] = err.Error()
@@ -1682,7 +1703,7 @@ func handleDiskSecureErase(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Set security password for erase
-	if out, err := runCommand("hdparm", "--user-master", "u", "--security-set-pass", "Erase", devPath); err != nil {
+	if out, err := secureEraseCommand("hdparm", "--user-master", "u", "--security-set-pass", "Erase", devPath); err != nil {
 		results["set_password"] = strings.TrimSpace(out)
 		sendJSON(w, http.StatusInternalServerError, APIResponse{Status: "error", Error: "Failed to set security password", Data: results})
 		return
@@ -1693,27 +1714,43 @@ func handleDiskSecureErase(w http.ResponseWriter, r *http.Request) {
 	useEnhanced := strings.Contains(hdparmOut, "supported: enhanced erase")
 	if useEnhanced {
 		results["erase_type"] = "enhanced"
-		if out, err := runCommand("hdparm", "--user-master", "u", "--security-erase-enhanced", "Erase", devPath); err != nil {
+		if out, err := secureEraseCommand("hdparm", "--user-master", "u", "--security-erase-enhanced", "Erase", devPath); err != nil {
 			results["erase_error"] = strings.TrimSpace(out)
 			// Try standard erase as fallback
-			if out2, err2 := runCommand("hdparm", "--user-master", "u", "--security-erase", "Erase", devPath); err2 != nil {
+			if out2, err2 := secureEraseCommand("hdparm", "--user-master", "u", "--security-erase", "Erase", devPath); err2 != nil {
 				results["erase_fallback_error"] = strings.TrimSpace(out2)
-				sendJSON(w, http.StatusInternalServerError, APIResponse{Status: "error", Error: "Secure erase failed", Data: results})
+				failATAErase(w, devPath, results)
 				return
 			}
 			results["erase_type"] = "standard (enhanced failed)"
 		}
 	} else {
 		results["erase_type"] = "standard"
-		if out, err := runCommand("hdparm", "--user-master", "u", "--security-erase", "Erase", devPath); err != nil {
+		if out, err := secureEraseCommand("hdparm", "--user-master", "u", "--security-erase", "Erase", devPath); err != nil {
 			results["erase_error"] = strings.TrimSpace(out)
-			sendJSON(w, http.StatusInternalServerError, APIResponse{Status: "error", Error: "Secure erase failed", Data: results})
+			failATAErase(w, devPath, results)
 			return
 		}
 	}
 
 	results["status"] = "success"
 	sendJSON(w, http.StatusOK, APIResponse{Status: "ok", Message: "ATA Secure Erase complete", Data: results})
+}
+
+// Clear the temporary ATA password whenever the erase command fails after
+// security-set-pass succeeded. Keep the password visible if recovery fails.
+func failATAErase(w http.ResponseWriter, devPath string, results map[string]string) {
+	message := "Secure erase failed"
+	if out, err := secureEraseCommand("hdparm", "--user-master", "u", "--security-disable", "Erase", devPath); err != nil {
+		results["security_disable"] = strings.TrimSpace(out)
+		if results["security_disable"] == "" {
+			results["security_disable"] = err.Error()
+		}
+		message += "; could not disable ATA security: password is 'Erase'"
+	} else {
+		results["security_disable"] = "success"
+	}
+	sendJSON(w, http.StatusInternalServerError, APIResponse{Status: "error", Error: message, Data: results})
 }
 
 // webUIScript is the web UI's disk-action script. It posts to /api/ on the

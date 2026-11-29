@@ -3,6 +3,10 @@
 ## [Unreleased]
 
 ### 2026-11-29
+- **fix(secure-erase):** NVMe format success now requires a zero read-back; format failure uses best-effort discard followed by full zero write and read-back, returning an error if verification fails (finding 3cb5ee3a687f, #49).
+- **fix(secure-erase):** Reject partition names before ATA or NVMe drive-level erase commands (finding 586bb824af4e, #49).
+- **fix(secure-erase):** When an ATA erase fails after setting its temporary password, attempt security-disable and report its result; a failed cleanup names the recovery password (finding 8003abf00669, #49).
+- **test:** Add handler regressions for partition refusal, NVMe format and fallback verification, and ATA cleanup; QEMU boot tests check partition refusal and NVMe host-image zeros (#49).
 - **fix(disks):** While a disk operation holds the lock, `GET /disks` now gives every uninspected disk a `wipe_all_skips` reason instead of implying the disk would be wiped (finding 21d2d6c32ebc, #50).
 - **fix(webui):** Escape disk identity and SMART strings in the dashboard and JavaScript action arguments, along with other displayed system, network and command output (finding a611bfc8fc8b, #50).
 - **test:** Add regressions for an uninspected internal disk and crafted disk strings (#50).

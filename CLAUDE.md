@@ -16,6 +16,17 @@ initramfs + Go agent (`main.go`) exposing hardware, disk, SMART, IPMI, BIOS
 
 ## Work plan
 
+### Issue #49 — review: 3 major findings (2026-11-29)
+1. [x] 3cb5ee3a687f: NVMe format success requires zero read-back; format
+       failure uses best-effort discard, then full zero write and read-back.
+2. [x] 586bb824af4e: reject partitions on secure-erase before commands.
+3. [x] 8003abf00669: failed ATA erase attempts security-disable; if cleanup
+       fails, the response names the password required for recovery.
+4. [x] Unit regressions for all three and QEMU boot checks for partition
+       refusal and NVMe erase verification.
+5. [ ] One `sc-build --wait test/run.sh`, then request both goldens and close
+       #49 with the verification result.
+
 ### Issue #50 — review: 2 minor findings (2026-11-29)
 1. [x] 21d2d6c32ebc: an internal disk whose stormbootx ESP cannot be checked
        during a disk operation has an explicit `wipe_all_skips` reason.

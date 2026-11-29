@@ -33,6 +33,9 @@ func eraseSampleOffsets(size int64) []int64 {
 
 // verifyZeroed reads the sample points of dev and fails on any non-zero byte.
 func verifyZeroed(dev string, size int64) error {
+	if size <= 0 {
+		return fmt.Errorf("%s: size unknown", dev)
+	}
 	for _, off := range eraseSampleOffsets(size) {
 		n := int64(eraseSampleBytes)
 		if off+n > size {
@@ -48,6 +51,15 @@ func verifyZeroed(dev string, size int64) error {
 	}
 	return nil
 }
+
+// Replaceable disk I/O for handler tests; production uses the real commands
+// and device operations.
+var (
+	secureEraseCommand = runCommand
+	secureEraseIdentify = runStdout
+	secureEraseZeroAndVerify = zeroAndVerify
+	secureEraseVerifyZeroed = verifyZeroed
+)
 
 // zeroAndVerify overwrites all size bytes of dev with zeros and verifies.
 func zeroAndVerify(dev string, size int64) error {

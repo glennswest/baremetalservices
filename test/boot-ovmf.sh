@@ -83,6 +83,7 @@ SCRATCH+=(-drive if=none,id=slab,format=raw,file="$W/slab.img"
 # over QMP mid-test; a 96 MiB virtio disk of random data for the secure-erase
 # fallback (no ATA security), and an 80 MiB read-only one it must fail on.
 truncate -s 48M "$W/nvme.img"
+printf x | dd of="$W/nvme.img" bs=1 seek=$((48 * 1024 * 1024 - 1)) conv=notrunc status=none
 head -c $((96 << 20)) /dev/urandom >"$W/erase.img"
 head -c $((80 << 20)) /dev/urandom >"$W/erasero.img"
 cp "$W/erasero.img" "$W/erasero.orig"
@@ -185,6 +186,9 @@ for kind in hdd ssd; do
     grep -q '"status":"ok"' <<<"$out" || fail "wipe: partition $name: $out"
     out=$(api -X POST -d fstype=ext4 "http://127.0.0.1:$PORT/disks/format/${name}1")
     grep -q '"status":"ok"' <<<"$out" || fail "wipe: format ${name}1: $out"
+    out=$(curl -s --max-time 60 -w '\n%{http_code}' -X POST "http://127.0.0.1:$PORT/disks/secure-erase/${name}1")
+    [ "${out##*$'\n'}" = 400 ] && grep -q 'whole disks only' <<<"$out" \
+        || fail "secure erase: partition ${name}1 was not refused: $out"
     n=$(api "http://127.0.0.1:$PORT/disks/detail/$name" | json "len(d['data'].get('partitions') or [])")
     [ "$n" -ge 1 ] || fail "wipe: $name has no partition to wipe"
     out=$(api -X POST "http://127.0.0.1:$PORT/disks/wipe/$name")
@@ -247,6 +251,12 @@ PY
 h=$(api "http://127.0.0.1:$PORT/disks/detail/$nv" | json "d['data'].get('smart_health','')")
 [ "$h" = FAILED ] || fail "nvme: $nv with critical_warning 0x4: smart_health '$h'"
 say "nvme ($nv): smart_health PASSED, then FAILED with critical_warning 0x4"
+out=$(api -X POST "http://127.0.0.1:$PORT/disks/secure-erase/$nv")
+v=$(json "d['status']+' '+d['data'].get('method','')+' '+d['data'].get('verified','')" <<<"$out") || fail "nvme secure erase: $out"
+case "$v" in "ok nvme-format zero at "*|"ok blkdiscard+zero (nvme format failed) zero at "*) ;; *) fail "nvme secure erase: $v: $out" ;; esac
+python3 -c "import sys; d=open(sys.argv[1],'rb').read(); sys.exit(d.count(0)!=len(d))" "$W/nvme.img" \
+    || fail "nvme secure erase: host image still has data"
+say "nvme secure erase: $v; host image all zero"
 
 # Secure-erase fallback (#39, 516e4f885acb): no ATA security on virtio, so
 # the disk is zeroed and read back; a read-only disk is a failure, not "wiped".
