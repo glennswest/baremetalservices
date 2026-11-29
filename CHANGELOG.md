@@ -7,6 +7,7 @@
 - **fix(secure-erase):** Reject partition names before ATA or NVMe drive-level erase commands (finding 586bb824af4e, #49).
 - **fix(secure-erase):** When an ATA erase fails after setting its temporary password, attempt security-disable and report its result; a failed cleanup names the recovery password (finding 8003abf00669, #49).
 - **test:** Add handler regressions for partition refusal, NVMe format and fallback verification, and ATA cleanup; QEMU boot tests check partition refusal and NVMe host-image zeros (#49).
+- **test:** `sc-build --wait test/run.sh` passed at 91cdc29 (job ec85e79049): go vet, go test, and QEMU maintenance disk, UEFI ISO, and BIOS ISO boots. Each boot refused secure erase of SATA partitions and verified NVMe format zeros at 16 points and across the 48 MiB host image. ATA cleanup failure paths passed mocked handler tests; no real ATA security erase was run.
 - **fix(disks):** While a disk operation holds the lock, `GET /disks` now gives every uninspected disk a `wipe_all_skips` reason instead of implying the disk would be wiped (finding 21d2d6c32ebc, #50).
 - **fix(webui):** Escape disk identity and SMART strings in the dashboard and JavaScript action arguments, along with other displayed system, network and command output (finding a611bfc8fc8b, #50).
 - **test:** Add regressions for an uninspected internal disk and crafted disk strings (#50).

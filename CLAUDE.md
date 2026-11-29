@@ -24,8 +24,12 @@ initramfs + Go agent (`main.go`) exposing hardware, disk, SMART, IPMI, BIOS
        fails, the response names the password required for recovery.
 4. [x] Unit regressions for all three and QEMU boot checks for partition
        refusal and NVMe erase verification.
-5. [ ] One `sc-build --wait test/run.sh`, then request both goldens and close
-       #49 with the verification result.
+5. [x] `sc-build --wait test/run.sh` passed at 91cdc29 (job ec85e79049):
+       go vet and go test, then QEMU boots of the maintenance disk, UEFI ISO
+       and BIOS ISO, all PASS. The boot run refused secure erase of SATA
+       partitions and verified NVMe format zeros at 16 points and across the
+       48 MiB host image in every mode. ATA cleanup failure paths are covered
+       by the handler tests; no real ATA security erase was run.
 
 ### Issue #50 — review: 2 minor findings (2026-11-29)
 1. [x] 21d2d6c32ebc: an internal disk whose stormbootx ESP cannot be checked
