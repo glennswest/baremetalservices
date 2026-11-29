@@ -76,7 +76,7 @@ reach the blade can wipe its disks or reflash its firmware. `GET /` lists every 
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/disks` | List all disks with details (serial, firmware, SMART health, media type, temperature, power-on hours). NVMe `smart_health` is `PASSED` when the SMART log's `critical_warning` is 0, `FAILED` when any warning bit is set, and absent when it cannot be read (#39). The full SMART set as numbers (`smartctl -x -j`) is not exposed yet (#30). Each disk also shows `boot_device`, `usb`, `removable`, `stormbootx` (the partition holding `stormboot/`, or `unknown: …`) and `wipe_all_skips` (why `POST /disks/wipe` would leave it alone; empty: it would be wiped) (#47) |
+| GET | `/disks` | List all disks with details (serial, firmware, SMART health, media type, temperature, power-on hours). NVMe `smart_health` is `PASSED` when the SMART log's `critical_warning` is 0, `FAILED` when any warning bit is set, and absent when it cannot be read (#39). The full SMART set as numbers (`smartctl -x -j`) is not exposed yet (#30). Each disk also shows `boot_device`, `usb`, `removable`, `stormbootx` (the partition holding `stormboot/`, or `unknown: …`) and `wipe_all_skips` (why `POST /disks/wipe` would leave it alone; empty: it would be wiped). While a disk operation runs, the stormbootx check cannot run, so `wipe_all_skips` says its result is unknown (#47, #50) |
 | GET | `/disks/detail/{dev}` | Detailed info for a specific disk (e.g., `/disks/detail/sda`) |
 | POST | `/disks/partition/{dev}` | Create partition table. Parameters: `label=gpt\|msdos` (default: gpt) |
 | POST | `/disks/format/{dev}` | Format a partition. Parameters: `fstype=ext4\|xfs\|vfat` (default: ext4) |

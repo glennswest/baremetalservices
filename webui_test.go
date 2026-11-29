@@ -91,3 +91,22 @@ func TestWebMuxServesAPI(t *testing.T) {
 		t.Errorf("Access-Control-Allow-Origin: %q, want none", h)
 	}
 }
+
+// Finding a611bfc8fc8b: device-supplied strings are displayed as text and
+// cannot escape the disk row or its JavaScript action arguments.
+func TestDiskTableRowEscapesDeviceStrings(t *testing.T) {
+	attack := `<img src=x onerror=alert(1)>`
+	row := diskTableRow(DiskInfo{
+		Name: `sda');alert(1);//`, Size: attack, MediaType: attack,
+		Model: attack, Serial: attack, Firmware: attack,
+		SmartHealth: attack, Temperature: attack, PowerOnHours: attack,
+	})
+	if strings.Contains(row, attack) || strings.Contains(row, `diskAction('wipe','sda');alert`) {
+		t.Fatalf("unescaped disk field in row: %s", row)
+	}
+	if !strings.Contains(row, `&lt;img src=x onerror=alert(1)&gt;`) ||
+		!strings.Contains(row, `diskAction('wipe','sda\u0027`) ||
+		!strings.Contains(row, `diskAction('secure-erase','sda\u0027`) {
+		t.Fatalf("escaped text or action missing: %s", row)
+	}
+}

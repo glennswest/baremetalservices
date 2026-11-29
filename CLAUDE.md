@@ -16,6 +16,15 @@ initramfs + Go agent (`main.go`) exposing hardware, disk, SMART, IPMI, BIOS
 
 ## Work plan
 
+### Issue #50 — review: 2 minor findings (2026-11-29)
+1. [x] 21d2d6c32ebc: an internal disk whose stormbootx ESP cannot be checked
+       during a disk operation has an explicit `wipe_all_skips` reason.
+2. [x] a611bfc8fc8b: escape device strings in the web UI, including action
+       arguments; escape other interpolated system and command output too.
+3. [x] Unit regressions for both findings.
+4. [ ] One `sc-build --wait test/run.sh` and one QEMU boot test round for both
+       goldens; request images and close #50 with the verification result.
+
 ### Issue #47 — all-disks wipe took the boot sticks (P0, master, done 2026-11-26)
 C2NR0Q2 (Dell R230) and server8 (X9): `POST /disks/wipe` from the -maint
 golden wiped their stormbootx USB sticks; both need the stick re-flashed by

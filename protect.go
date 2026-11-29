@@ -256,6 +256,7 @@ func protectDisk(disk string, boot map[string]bool, bootWhy string, checkStick b
 	}
 	if !checkStick {
 		p.Stormbootx = "unknown: a disk operation is running"
+		p.Reasons = append(p.Reasons, "stormbootx check not run: a disk operation is running")
 		return p
 	}
 	part, err := stickPartition(disk)

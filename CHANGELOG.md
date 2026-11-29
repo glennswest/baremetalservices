@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### 2026-11-29
+- **fix(disks):** While a disk operation holds the lock, `GET /disks` now gives every uninspected disk a `wipe_all_skips` reason instead of implying the disk would be wiped (finding 21d2d6c32ebc, #50).
+- **fix(webui):** Escape disk identity and SMART strings in the dashboard and JavaScript action arguments, along with other displayed system, network and command output (finding a611bfc8fc8b, #50).
+- **test:** Add regressions for an uninspected internal disk and crafted disk strings (#50).
+
 ### 2026-11-26
 - **fix(test):** `test/run.sh` ran `go vet ./... && go test ./...` under `set -e`, which does not stop on a failed `go vet` (the first command of an `&&` list), so a unit-test build failure still ended in "all PASS". They are now two commands. It showed up on #47's first run (a name clash in the tests, fixed); earlier runs printed no vet error.
 - **fix(wipe):** `POST /disks/wipe` (all disks) wiped the stormbootx boot sticks of C2NR0Q2 and server8, leaving both with no boot device (#47, P0). The all-disks wipe now skips the boot device (the disk `BootCurrent` points at: `HD()` partition GUID/MBR signature, else PCI path + `Sata()` port / `NVMe()` namespace, every disk under an ambiguous path), USB and removable disks, and any disk with a FAT/ESP partition holding `stormboot/` (or one that cannot be inspected). Under UEFI with unreadable boot entries it wipes nothing (500, step `boot device`); with every disk skipped, 404. Skipped disks are listed under `skipped` and as `skipped: <why>` in `verdicts`. `POST /disks/wipe/{dev}` still wipes any named disk (`protect.go`).

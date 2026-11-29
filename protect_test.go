@@ -148,3 +148,24 @@ func TestWipeAllTargets(t *testing.T) {
 		t.Errorf("BIOS boot: targets %v skipped %v err %v", targets, skipped, err)
 	}
 }
+
+// Finding 21d2d6c32ebc: an uninspected internal disk must not look safe to
+// include in an all-disks wipe while another disk operation owns the lock.
+func TestMarkProtectionDuringDiskOperation(t *testing.T) {
+	root := fakeDisks(t, map[string]string{"sda": "pci0000:00/0000:00:1f.2/ata1/host0"})
+	oldBlock, oldEFI, oldStick := sysBlockDir, efiDir, stickPartition
+	defer func() { sysBlockDir, efiDir, stickPartition = oldBlock, oldEFI, oldStick }()
+	sysBlockDir, efiDir = filepath.Join(root, "block"), filepath.Join(root, "no-efi")
+	stickPartition = func(string) (string, error) {
+		t.Fatal("stormbootx check ran while disk operation lock was held")
+		return "", nil
+	}
+	diskOpMu.Lock()
+	defer diskOpMu.Unlock()
+	disks := []DiskInfo{{Name: "sda"}}
+	markProtection(disks)
+	if disks[0].Stormbootx != "unknown: a disk operation is running" ||
+		!strings.Contains(disks[0].WipeAllSkips, "stormbootx check not run") {
+		t.Fatalf("disk during operation: %+v", disks[0])
+	}
+}

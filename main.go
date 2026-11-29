@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	htmlstd "html"
+	"html/template"
 	"log"
 	"net/http"
 	"os"
@@ -525,11 +527,11 @@ func handleWebUI(w http.ResponseWriter, r *http.Request) {
             <h2>Network Interfaces</h2>
             <table>
                 <tr><th>Interface</th><th>MAC Address</th><th>IPv4</th><th>State</th><th>Speed</th><th>Driver</th><th>Firmware</th><th>Model</th></tr>
-`, hostname, hostname, currentTime, strings.TrimSpace(uptime),
-		hostname, strings.TrimSpace(kernel), strings.TrimSpace(cpu), strings.TrimSpace(cores),
-		memTotal, memUsed, memFree,
-		asset.System.Manufacturer, asset.System.ProductName, asset.System.SerialNumber,
-		asset.BIOS.Vendor, asset.BIOS.Version, asset.Baseboard.ProductName)
+`, htmlstd.EscapeString(hostname), htmlstd.EscapeString(hostname), htmlstd.EscapeString(currentTime), htmlstd.EscapeString(strings.TrimSpace(uptime)),
+		htmlstd.EscapeString(hostname), htmlstd.EscapeString(strings.TrimSpace(kernel)), htmlstd.EscapeString(strings.TrimSpace(cpu)), htmlstd.EscapeString(strings.TrimSpace(cores)),
+		htmlstd.EscapeString(memTotal), htmlstd.EscapeString(memUsed), htmlstd.EscapeString(memFree),
+		htmlstd.EscapeString(asset.System.Manufacturer), htmlstd.EscapeString(asset.System.ProductName), htmlstd.EscapeString(asset.System.SerialNumber),
+		htmlstd.EscapeString(asset.BIOS.Vendor), htmlstd.EscapeString(asset.BIOS.Version), htmlstd.EscapeString(asset.Baseboard.ProductName))
 
 	for _, iface := range interfaces {
 		stateClass := "status-down"
@@ -546,7 +548,7 @@ func handleWebUI(w http.ResponseWriter, r *http.Request) {
                     <td class="value">%s</td>
                     <td class="value">%s</td>
                 </tr>
-`, iface.Name, iface.MAC, iface.IPv4, stateClass, iface.State, iface.Speed, iface.Driver, iface.Firmware, iface.Model)
+`, htmlstd.EscapeString(iface.Name), htmlstd.EscapeString(iface.MAC), htmlstd.EscapeString(iface.IPv4), stateClass, htmlstd.EscapeString(iface.State), htmlstd.EscapeString(iface.Speed), htmlstd.EscapeString(iface.Driver), htmlstd.EscapeString(iface.Firmware), htmlstd.EscapeString(iface.Model))
 	}
 
 	html += `            </table>
@@ -559,24 +561,53 @@ func handleWebUI(w http.ResponseWriter, r *http.Request) {
 `
 
 	for _, disk := range disks {
-		typeBadge := ""
-		switch disk.MediaType {
-		case "SSD":
-			typeBadge = `<span class="badge badge-ssd">SSD</span>`
-		case "HDD":
-			typeBadge = `<span class="badge badge-hdd">HDD</span>`
-		case "NVMe":
-			typeBadge = `<span class="badge badge-nvme">NVMe</span>`
-		default:
-			typeBadge = disk.MediaType
-		}
-		healthBadge := ""
-		if disk.SmartHealth == "PASSED" {
-			healthBadge = `<span class="badge badge-passed">PASSED</span>`
-		} else if disk.SmartHealth != "" {
-			healthBadge = fmt.Sprintf(`<span class="badge badge-failed">%s</span>`, disk.SmartHealth)
-		}
-		html += fmt.Sprintf(`                <tr>
+		html += diskTableRow(disk)
+	}
+
+	html += `            </table>
+        </div>
+
+        <div class="grid">
+            <div class="card">
+                <h2>lspci</h2>
+                <pre>` + htmlstd.EscapeString(lspciOut) + `</pre>
+            </div>
+            <div class="card">
+                <h2>lsblk</h2>
+                <pre>` + htmlstd.EscapeString(lsblkOut) + `</pre>
+            </div>
+        </div>
+
+        <footer>
+            <p>Bare Metal Services API at <a href="/api/" style="color: #00d4ff;">/api/</a> (and on :8080)</p>
+        </footer>
+    </div>
+` + webUIScript + `</body>
+</html>`
+
+	w.Header().Set("Content-Type", "text/html")
+	w.Write([]byte(html))
+}
+
+func diskTableRow(disk DiskInfo) string {
+	typeBadge := ""
+	switch disk.MediaType {
+	case "SSD":
+		typeBadge = `<span class="badge badge-ssd">SSD</span>`
+	case "HDD":
+		typeBadge = `<span class="badge badge-hdd">HDD</span>`
+	case "NVMe":
+		typeBadge = `<span class="badge badge-nvme">NVMe</span>`
+	default:
+		typeBadge = htmlstd.EscapeString(disk.MediaType)
+	}
+	healthBadge := ""
+	if disk.SmartHealth == "PASSED" {
+		healthBadge = `<span class="badge badge-passed">PASSED</span>`
+	} else if disk.SmartHealth != "" {
+		healthBadge = fmt.Sprintf(`<span class="badge badge-failed">%s</span>`, htmlstd.EscapeString(disk.SmartHealth))
+	}
+	return fmt.Sprintf(`                <tr>
                     <td class="value">/dev/%s</td>
                     <td class="value">%s</td>
                     <td>%s</td>
@@ -591,32 +622,7 @@ func handleWebUI(w http.ResponseWriter, r *http.Request) {
                         <a class="btn btn-danger" href="javascript:void(0)" onclick="diskAction('secure-erase','%s')">Secure Erase</a>
                     </td>
                 </tr>
-`, disk.Name, disk.Size, typeBadge, disk.Model, disk.Serial, disk.Firmware, healthBadge, disk.Temperature, disk.PowerOnHours, disk.Name, disk.Name)
-	}
-
-	html += `            </table>
-        </div>
-
-        <div class="grid">
-            <div class="card">
-                <h2>lspci</h2>
-                <pre>` + lspciOut + `</pre>
-            </div>
-            <div class="card">
-                <h2>lsblk</h2>
-                <pre>` + lsblkOut + `</pre>
-            </div>
-        </div>
-
-        <footer>
-            <p>Bare Metal Services API at <a href="/api/" style="color: #00d4ff;">/api/</a> (and on :8080)</p>
-        </footer>
-    </div>
-` + webUIScript + `</body>
-</html>`
-
-	w.Header().Set("Content-Type", "text/html")
-	w.Write([]byte(html))
+`, htmlstd.EscapeString(disk.Name), htmlstd.EscapeString(disk.Size), typeBadge, htmlstd.EscapeString(disk.Model), htmlstd.EscapeString(disk.Serial), htmlstd.EscapeString(disk.Firmware), healthBadge, htmlstd.EscapeString(disk.Temperature), htmlstd.EscapeString(disk.PowerOnHours), htmlstd.EscapeString(template.JSEscapeString(disk.Name)), htmlstd.EscapeString(template.JSEscapeString(disk.Name)))
 }
 
 func handleSystem(w http.ResponseWriter, r *http.Request) {
