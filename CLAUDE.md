@@ -21,8 +21,11 @@ initramfs + Go agent (`main.go`) exposing hardware, disk, SMART, IPMI, BIOS
        back as zeros, zero-fill the namespace and verify it before success.
 2. [x] Handler regressions for successful zero-fill after nonzero format
        read-back and for a failed zero-fill.
-3. [ ] One `sc-build --wait test/run.sh` and one batched QEMU boot test round;
-       record the result and close the issue when verified.
+3. [x] `sc-build --wait test/run.sh` passed at 0d91bad (job 6b89f525aa):
+       go vet, go test, and QEMU boots of the maintenance disk, UEFI ISO
+       and BIOS ISO, all PASS. Each boot verified NVMe format zeros at 16
+       points and across the host image. The nonzero format read-back path
+       was exercised by handler tests, not by QEMU's zero-reading NVMe.
 
 ### Issue #49 — review: 3 major findings (2026-11-29)
 1. [x] 3cb5ee3a687f: NVMe format success requires zero read-back; format

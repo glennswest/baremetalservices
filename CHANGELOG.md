@@ -5,6 +5,7 @@
 ### 2026-12-12
 - **fix(secure-erase):** A successful NVMe user data erase whose LBAs do not read back as zero now zero-fills and verifies the namespace before reporting success, instead of returning an error for a valid vendor read pattern (finding b86ffad0ffc5, #51).
 - **test:** Handler regressions cover the nonzero format read-back with successful and failed zero-fill (#51).
+- **test:** `sc-build --wait test/run.sh` passed at 0d91bad (job 6b89f525aa): go vet, go test, and QEMU maintenance disk, UEFI ISO, and BIOS ISO boots. QEMU's NVMe read back zeros; the nonzero case passed the handler regression (#51).
 
 ### 2026-11-29
 - **fix(secure-erase):** NVMe format success now requires a zero read-back; format failure uses best-effort discard followed by full zero write and read-back, returning an error if verification fails (finding 3cb5ee3a687f, #49).
