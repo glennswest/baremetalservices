@@ -16,6 +16,14 @@ initramfs + Go agent (`main.go`) exposing hardware, disk, SMART, IPMI, BIOS
 
 ## Work plan
 
+### Issue #52 — secure erase review findings (2026-12-12)
+1. [ ] d2df21a352bd: refuse mounted, swap, or held whole disks and
+       partitions before any secure erase command.
+2. [ ] eb5816cccbdd: parse ATA security support from its own `hdparm -I`
+       section, with unsupported drives taking the zero-and-verify path.
+3. [ ] Handler and parser regressions, then one `sc-build --wait test/run.sh`
+       for go vet, go test and all three QEMU boot modes.
+
 ### Issue #51 — NVMe format read-back finding (2026-12-12)
 1. [x] b86ffad0ffc5: if a successful NVMe user data erase does not read
        back as zeros, zero-fill the namespace and verify it before success.
