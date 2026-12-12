@@ -1644,6 +1644,11 @@ func handleDiskSecureErase(w http.ResponseWriter, r *http.Request) {
 				err = secureEraseZeroAndVerify(devPath, size)
 			} else {
 				err = secureEraseVerifyZeroed(devPath, size)
+				if err != nil {
+					results["format_readback"] = err.Error()
+					results["method"] = "nvme-format+zero"
+					err = secureEraseZeroAndVerify(devPath, size)
+				}
 			}
 		}
 		if err != nil {
@@ -1651,7 +1656,7 @@ func handleDiskSecureErase(w http.ResponseWriter, r *http.Request) {
 			sendJSON(w, http.StatusInternalServerError, APIResponse{Status: "error", Error: "NVMe secure erase failed: " + err.Error(), Data: results})
 			return
 		}
-		if formatErr != nil {
+		if results["method"] != "nvme-format" {
 			results["zero"] = "success"
 		}
 		results["verified"] = fmt.Sprintf("zero at %d points (head, tail, between)", len(eraseSampleOffsets(size)))

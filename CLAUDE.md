@@ -17,9 +17,9 @@ initramfs + Go agent (`main.go`) exposing hardware, disk, SMART, IPMI, BIOS
 ## Work plan
 
 ### Issue #51 — NVMe format read-back finding (2026-12-12)
-1. [ ] b86ffad0ffc5: if a successful NVMe user data erase does not read
+1. [x] b86ffad0ffc5: if a successful NVMe user data erase does not read
        back as zeros, zero-fill the namespace and verify it before success.
-2. [ ] Handler regressions for successful zero-fill after nonzero format
+2. [x] Handler regressions for successful zero-fill after nonzero format
        read-back and for a failed zero-fill.
 3. [ ] One `sc-build --wait test/run.sh` and one batched QEMU boot test round;
        record the result and close the issue when verified.

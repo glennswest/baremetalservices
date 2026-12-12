@@ -78,22 +78,25 @@ func TestSecureEraseRefusesPartitions(t *testing.T) {
 	}
 }
 
-// 3cb5ee3a687f: format success is sampled; format failure may return 200
-// only after a full zero write and read-back, regardless of discard support.
+// 3cb5ee3a687f, b86ffad0ffc5: a nonzero format read-back is followed by
+// a full zero write and verification, as is a failed format.
 func TestNVMESecureEraseVerification(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		formatFails bool
+		name         string
+		formatFails  bool
 		discardFails bool
-		verifyFails bool
-		wantCode int
-		wantMethod string
+		verifyFails  bool
+		zeroFails    bool
+		wantCode     int
+		wantMethod   string
+		wantCalls    []string
 	}{
-		{"format success", false, false, false, 200, "nvme-format"},
-		{"format verification fails", false, false, true, 500, "nvme-format"},
-		{"fallback", true, false, false, 200, "blkdiscard+zero (nvme format failed)"},
-		{"discard fails but zero succeeds", true, true, false, 200, "blkdiscard+zero (nvme format failed)"},
-		{"fallback zero fails", true, false, true, 500, "blkdiscard+zero (nvme format failed)"},
+		{"format success", false, false, false, false, 200, "nvme-format", []string{"nvme format /dev/nvme0n1 --ses=1", "verify /dev/nvme0n1"}},
+		{"nonzero format read-back", false, false, true, false, 200, "nvme-format+zero", []string{"nvme format /dev/nvme0n1 --ses=1", "verify /dev/nvme0n1", "zero /dev/nvme0n1"}},
+		{"nonzero format read-back, zero fails", false, false, true, true, 500, "nvme-format+zero", []string{"nvme format /dev/nvme0n1 --ses=1", "verify /dev/nvme0n1", "zero /dev/nvme0n1"}},
+		{"fallback", true, false, false, false, 200, "blkdiscard+zero (nvme format failed)", []string{"nvme format /dev/nvme0n1 --ses=1", "blkdiscard /dev/nvme0n1", "zero /dev/nvme0n1"}},
+		{"discard fails but zero succeeds", true, true, false, false, 200, "blkdiscard+zero (nvme format failed)", []string{"nvme format /dev/nvme0n1 --ses=1", "blkdiscard /dev/nvme0n1", "zero /dev/nvme0n1"}},
+		{"fallback zero fails", true, false, false, true, 500, "blkdiscard+zero (nvme format failed)", []string{"nvme format /dev/nvme0n1 --ses=1", "blkdiscard /dev/nvme0n1", "zero /dev/nvme0n1"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			secureEraseFixture(t)
@@ -111,7 +114,7 @@ func TestNVMESecureEraseVerification(t *testing.T) {
 			secureEraseZeroAndVerify = func(dev string, size int64) error {
 				calls = append(calls, "zero "+dev)
 				if dev != "/dev/nvme0n1" || size != 1<<20 { t.Fatalf("zero %s size %d", dev, size) }
-				if tc.verifyFails { return errors.New("write failed") }
+				if tc.zeroFails { return errors.New("write failed") }
 				return nil
 			}
 			secureEraseVerifyZeroed = func(dev string, size int64) error {
@@ -130,10 +133,14 @@ func TestNVMESecureEraseVerification(t *testing.T) {
 			if tc.wantCode == 500 && answer.Data["verified"] != "" {
 				t.Fatalf("failed verification claimed success: %+v", answer)
 			}
-			last := "verify /dev/nvme0n1"
-			if tc.formatFails { last = "zero /dev/nvme0n1" }
-			if calls[len(calls)-1] != last {
-				t.Errorf("last call %q, want %q", calls[len(calls)-1], last)
+			if !reflect.DeepEqual(calls, tc.wantCalls) {
+				t.Errorf("calls %v, want %v", calls, tc.wantCalls)
+			}
+			if tc.verifyFails && answer.Data["format_readback"] != "not zero" {
+				t.Errorf("missing format read-back reason: %+v", answer)
+			}
+			if tc.verifyFails && tc.wantCode == 200 && answer.Data["zero"] != "success" {
+				t.Errorf("successful zero-fill missing from answer: %+v", answer)
 			}
 		})
 	}
