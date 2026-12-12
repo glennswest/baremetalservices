@@ -21,8 +21,13 @@ initramfs + Go agent (`main.go`) exposing hardware, disk, SMART, IPMI, BIOS
        partitions before any secure erase command.
 2. [x] eb5816cccbdd: parse ATA security support from its own `hdparm -I`
        section, with unsupported drives taking the zero-and-verify path.
-3. [ ] Handler and parser regressions, then one `sc-build --wait test/run.sh`
-       for go vet, go test and all three QEMU boot modes.
+3. [x] `sc-build --wait test/run.sh` passed at 8307017 (job e137632d77):
+       go vet, go test, and QEMU boots of the maintenance disk, UEFI ISO
+       and BIOS ISO, all PASS. Handler tests verified 409 refusals for
+       mounted, swap and held devices before any erase command, and the
+       ATA no-security zero path; parser tests covered supported,
+       unsupported, and enabled/locked Security sections. QEMU covered
+       NVMe format and the no-ATA-security path on emulated disks.
 
 ### Issue #51 — NVMe format read-back finding (2026-12-12)
 1. [x] b86ffad0ffc5: if a successful NVMe user data erase does not read
