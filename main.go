@@ -1596,6 +1596,32 @@ func handleDiskFormat(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// ataSecuritySupport reads only hdparm -I's Security section. Other sections
+// also contain "supported", and "not supported" must not enable ATA erase.
+func ataSecuritySupport(identify string) (supported, enhanced bool) {
+	inSecurity := false
+	for _, line := range strings.Split(identify, "\n") {
+		field := strings.TrimSpace(line)
+		if field == "Security:" {
+			inSecurity = true
+			continue
+		}
+		if !inSecurity || field == "" {
+			continue
+		}
+		if line[0] != ' ' && line[0] != '\t' {
+			break
+		}
+		if field == "supported" {
+			supported = true
+		}
+		if field == "supported: enhanced erase" {
+			enhanced = true
+		}
+	}
+	return supported, enhanced
+}
+
 func handleDiskSecureErase(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		sendJSON(w, http.StatusMethodNotAllowed, APIResponse{Status: "error", Error: "Method not allowed"})
@@ -1618,6 +1644,15 @@ func handleDiskSecureErase(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, err := os.Stat(filepath.Join(sysBlockDir, dev, "size")); err != nil {
 		sendJSON(w, http.StatusBadRequest, APIResponse{Status: "error", Error: "Secure erase works on whole disks only"})
+		return
+	}
+	parts, err := diskPartitions(dev)
+	if err != nil {
+		sendJSON(w, http.StatusInternalServerError, APIResponse{Status: "error", Error: "Cannot inspect disk partitions: " + err.Error()})
+		return
+	}
+	if why := diskInUse(dev, parts); why != "" {
+		sendJSON(w, http.StatusConflict, APIResponse{Status: "error", Error: "Disk in use: " + why})
 		return
 	}
 
@@ -1670,33 +1705,31 @@ func handleDiskSecureErase(w http.ResponseWriter, r *http.Request) {
 
 	// Check if drive supports secure erase
 	hdparmOut, _ := secureEraseIdentify("hdparm", "-I", devPath)
-	if !strings.Contains(hdparmOut, "supported: enhanced erase") && !strings.Contains(hdparmOut, "supported") {
-		// Check basic support
-		if !strings.Contains(hdparmOut, "Security") {
-			// No ATA security: discard (best effort), then zero the whole
-			// device and read it back (zeroAndVerify, finding 516e4f885acb).
-			results["method"] = "blkdiscard+zero (no ATA secure erase support)"
-			if out, err := secureEraseCommand("blkdiscard", devPath); err == nil {
-				results["blkdiscard"] = "success"
-			} else {
-				results["blkdiscard"] = strings.TrimSpace(out)
-			}
-			size, err := blockDeviceSize(dev)
-			if err == nil {
-				results["size_bytes"] = strconv.FormatInt(size, 10)
-				err = secureEraseZeroAndVerify(devPath, size)
-			}
-			if err != nil {
-				results["zero"] = err.Error()
-				sendJSON(w, http.StatusInternalServerError, APIResponse{Status: "error", Error: "Secure erase failed: " + err.Error(), Data: results})
-				return
-			}
-			results["zero"] = "success"
-			results["verified"] = fmt.Sprintf("zero at %d points (head, tail, between)", len(eraseSampleOffsets(size)))
-			results["status"] = "success"
-			sendJSON(w, http.StatusOK, APIResponse{Status: "ok", Message: "Disk zeroed and verified (ATA secure erase not supported)", Data: results})
+	supported, useEnhanced := ataSecuritySupport(hdparmOut)
+	if !supported {
+		// No ATA security: discard (best effort), then zero the whole
+		// device and read it back (zeroAndVerify, finding 516e4f885acb).
+		results["method"] = "blkdiscard+zero (no ATA secure erase support)"
+		if out, err := secureEraseCommand("blkdiscard", devPath); err == nil {
+			results["blkdiscard"] = "success"
+		} else {
+			results["blkdiscard"] = strings.TrimSpace(out)
+		}
+		size, err := blockDeviceSize(dev)
+		if err == nil {
+			results["size_bytes"] = strconv.FormatInt(size, 10)
+			err = secureEraseZeroAndVerify(devPath, size)
+		}
+		if err != nil {
+			results["zero"] = err.Error()
+			sendJSON(w, http.StatusInternalServerError, APIResponse{Status: "error", Error: "Secure erase failed: " + err.Error(), Data: results})
 			return
 		}
+		results["zero"] = "success"
+		results["verified"] = fmt.Sprintf("zero at %d points (head, tail, between)", len(eraseSampleOffsets(size)))
+		results["status"] = "success"
+		sendJSON(w, http.StatusOK, APIResponse{Status: "ok", Message: "Disk zeroed and verified (ATA secure erase not supported)", Data: results})
+		return
 	}
 
 	// Check if drive is frozen
@@ -1716,7 +1749,6 @@ func handleDiskSecureErase(w http.ResponseWriter, r *http.Request) {
 	results["set_password"] = "success"
 
 	// Check for enhanced erase support
-	useEnhanced := strings.Contains(hdparmOut, "supported: enhanced erase")
 	if useEnhanced {
 		results["erase_type"] = "enhanced"
 		if out, err := secureEraseCommand("hdparm", "--user-master", "u", "--security-erase-enhanced", "Erase", devPath); err != nil {

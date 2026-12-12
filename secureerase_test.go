@@ -18,12 +18,20 @@ func secureEraseFixture(t *testing.T) string {
 	oldClass, oldBlock := sysClassBlockDir, sysBlockDir
 	oldCommand, oldIdentify := secureEraseCommand, secureEraseIdentify
 	oldZero, oldVerify := secureEraseZeroAndVerify, secureEraseVerifyZeroed
+	oldMounts, oldSwaps := procMounts, procSwaps
 	t.Cleanup(func() {
 		sysClassBlockDir, sysBlockDir = oldClass, oldBlock
 		secureEraseCommand, secureEraseIdentify = oldCommand, oldIdentify
 		secureEraseZeroAndVerify, secureEraseVerifyZeroed = oldZero, oldVerify
+		procMounts, procSwaps = oldMounts, oldSwaps
 	})
 	sysClassBlockDir, sysBlockDir = filepath.Join(root, "class"), filepath.Join(root, "block")
+	procMounts, procSwaps = filepath.Join(root, "mounts"), filepath.Join(root, "swaps")
+	for _, path := range []string{procMounts, procSwaps} {
+		if err := os.WriteFile(path, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, dev := range []string{"sda", "sda1", "nvme0n1", "nvme0n1p1"} {
 		if err := os.MkdirAll(filepath.Join(sysClassBlockDir, dev), 0o755); err != nil {
 			t.Fatal(err)
@@ -75,6 +83,92 @@ func TestSecureEraseRefusesPartitions(t *testing.T) {
 		if code != http.StatusBadRequest || !strings.Contains(answer.Error, "whole disks only") {
 			t.Errorf("%s: %d %+v", dev, code, answer)
 		}
+	}
+}
+
+// d2df21a352bd: a busy disk or partition must be refused before the first
+// format, discard or ATA security command.
+func TestSecureEraseRefusesInUseDisk(t *testing.T) {
+	for _, tc := range []struct {
+		name, dev, mounts, swaps, holder, want string
+	}{
+		{"mounted partition", "sda", "/dev/sda1 /mnt ext4 rw 0 0\n", "", "", "/dev/sda1 is mounted on /mnt"},
+		{"swap disk", "nvme0n1", "", "Filename Type Size Used Priority\n/dev/nvme0n1 partition 1024 0 -2\n", "", "/dev/nvme0n1 is active swap"},
+		{"held partition", "sda", "", "", "dm-0", "/dev/sda1 is held by dm-0"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			secureEraseFixture(t)
+			partDir := filepath.Join(sysBlockDir, "sda", "sda1")
+			if err := os.MkdirAll(filepath.Join(partDir, "holders", tc.holder), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			for name, value := range map[string]string{"partition": "1\n", "start": "2048\n", "size": "1024\n"} {
+				if err := os.WriteFile(filepath.Join(partDir, name), []byte(value), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for path, value := range map[string]string{procMounts: tc.mounts, procSwaps: tc.swaps} {
+				if err := os.WriteFile(path, []byte(value), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			secureEraseCommand = func(string, ...string) (string, error) {
+				t.Fatal("in-use disk reached a command")
+				return "", nil
+			}
+			secureEraseIdentify = secureEraseCommand
+			code, answer := callSecureErase(t, tc.dev)
+			if code != http.StatusConflict || !strings.Contains(answer.Error, tc.want) {
+				t.Fatalf("code %d answer %+v, want %s", code, answer, tc.want)
+			}
+		})
+	}
+}
+
+// eb5816cccbdd: these hdparm -I Security excerpts exercise the exact
+// supported line, including tab spacing and other feature sections.
+func TestATASecuritySupport(t *testing.T) {
+	for _, tc := range []struct {
+		name, identify string
+		supported, enhanced bool
+	}{
+		{"supported", "Commands/features:\n\tSecurity Mode feature set supported\nSecurity:\n\tMaster password revision code = 65534\n\t\tsupported\n\t not enabled\n\t not locked\n\t not frozen\n\t\tsupported: enhanced erase\n\t2min for SECURITY ERASE UNIT\nChecksum: correct\n", true, true},
+		{"not supported", "Commands/features:\n\tSecurity Mode feature set supported\nSecurity:\n\tMaster password revision code = 65534\n\t\tnot\tsupported\n\t not enabled\n\t not locked\nChecksum: correct\n", false, false},
+		{"enabled and locked", "Security:\n\tMaster password revision code = 65534\n\t\tsupported\n\t\tenabled\n\t\tlocked\n\t not frozen\nChecksum: correct\n", true, false},
+		{"no security section", "Commands/features:\n\tSecurity Mode feature set supported\n", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			supported, enhanced := ataSecuritySupport(tc.identify)
+			if supported != tc.supported || enhanced != tc.enhanced {
+				t.Errorf("ataSecuritySupport = %t, %t; want %t, %t", supported, enhanced, tc.supported, tc.enhanced)
+			}
+		})
+	}
+}
+
+func TestSecureEraseWithoutATASecurityZeroesDisk(t *testing.T) {
+	secureEraseFixture(t)
+	secureEraseIdentify = func(string, ...string) (string, error) {
+		return "Security:\n\tMaster password revision code = 65534\n\t\tnot\tsupported\nChecksum: correct\n", nil
+	}
+	var calls []string
+	secureEraseCommand = func(name string, args ...string) (string, error) {
+		calls = append(calls, name+" "+strings.Join(args, " "))
+		return "", nil
+	}
+	secureEraseZeroAndVerify = func(dev string, size int64) error {
+		calls = append(calls, "zero "+dev)
+		if dev != "/dev/sda" || size != 1<<20 {
+			t.Fatalf("zero %s size %d", dev, size)
+		}
+		return nil
+	}
+	code, answer := callSecureErase(t, "sda")
+	if code != http.StatusOK || answer.Data["method"] != "blkdiscard+zero (no ATA secure erase support)" || answer.Data["verified"] == "" {
+		t.Fatalf("code %d answer %+v", code, answer)
+	}
+	if want := []string{"blkdiscard /dev/sda", "zero /dev/sda"}; !reflect.DeepEqual(calls, want) {
+		t.Errorf("calls %v, want %v", calls, want)
 	}
 }
 
