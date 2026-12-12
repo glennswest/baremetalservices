@@ -16,6 +16,14 @@ initramfs + Go agent (`main.go`) exposing hardware, disk, SMART, IPMI, BIOS
 
 ## Work plan
 
+### Issue #51 — NVMe format read-back finding (2026-12-12)
+1. [ ] b86ffad0ffc5: if a successful NVMe user data erase does not read
+       back as zeros, zero-fill the namespace and verify it before success.
+2. [ ] Handler regressions for successful zero-fill after nonzero format
+       read-back and for a failed zero-fill.
+3. [ ] One `sc-build --wait test/run.sh` and one batched QEMU boot test round;
+       record the result and close the issue when verified.
+
 ### Issue #49 — review: 3 major findings (2026-11-29)
 1. [x] 3cb5ee3a687f: NVMe format success requires zero read-back; format
        failure uses best-effort discard, then full zero write and read-back.
