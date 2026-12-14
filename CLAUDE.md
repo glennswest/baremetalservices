@@ -28,8 +28,10 @@ initramfs + Go agent (`main.go`) exposing hardware, disk, SMART, IPMI, BIOS
 2. [x] Require a patched toolchain for every agent build and reject an
        agent binary made with an affected Go release.
 3. [x] Exercise normal multipart form requests at affected handlers.
-4. [ ] One pushed-commit build and one batched QEMU test round; request
-       refreshed media goldens after verification.
+4. [x] `sc-build --wait test/run.sh` passed at 9ddd316 (job 03288eb247):
+       toolchain floor, go vet, go test, and QEMU maintenance disk, UEFI ISO
+       and BIOS ISO boots. Both golden BUILD manifests recorded go1.26.12;
+       each boot passed. Refreshed media goldens requested at the end.
 
 ### Documentation refresh (2026-12-14)
 1. [x] Compare `git log --since=2026-11-29` with the current handlers and
