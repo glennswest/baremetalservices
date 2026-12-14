@@ -888,7 +888,6 @@ func handleFirmwareUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	r.ParseForm()
 	device := r.FormValue("device")
 	firmwareURL := r.FormValue("url")
 
@@ -1121,7 +1120,6 @@ func handleBIOSUpdate(w http.ResponseWriter, r *http.Request) {
 	results["flashrom_probe"] = strings.TrimSpace(chipInfo)
 
 	// Attempt BIOS update with flashrom
-	r.ParseForm()
 	force := r.FormValue("force") == "true"
 
 	if !force {
@@ -1495,7 +1493,6 @@ func handleDiskPartition(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	r.ParseForm()
 	label := r.FormValue("label") // gpt or msdos, default gpt
 	if label == "" {
 		label = "gpt"
@@ -1549,7 +1546,6 @@ func handleDiskFormat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	r.ParseForm()
 	fstype := r.FormValue("fstype")
 	if fstype == "" {
 		fstype = "ext4"

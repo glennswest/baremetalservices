@@ -91,6 +91,9 @@ Wipe errors use an `error` object with `device`, `step` and `message`.
 
 `{dev}` on the disk routes must be a plain kernel name (`sda`, `sda1`, `nvme0n1p2`: letters, digits, `_ . : -`, starting with a letter or digit) or the call is 400; a name not under `/sys/class/block` is 404. No request value is ever run through a shell: every command takes its values as separate arguments (#38).
 
+Form parameters on firmware update, disk partition, disk format and image
+requests accept URL-encoded and multipart request bodies.
+
 ### Firmware & BIOS
 
 | Method | Endpoint | Description |
