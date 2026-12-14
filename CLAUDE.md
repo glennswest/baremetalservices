@@ -21,6 +21,16 @@ initramfs + Go agent (`main.go`) exposing hardware, disk, SMART, IPMI, BIOS
 
 ## Work plan
 
+### Documentation refresh (2026-12-14, since 2026-12-06)
+1. [x] Compare #51–#53 secure-erase changes and #55 Go toolchain and
+       multipart changes with the handlers, image recipes and existing docs.
+2. [x] Document runtime port, build overrides, form parameters and defaults;
+       clarify NVMe controller-scope checks and response fields.
+3. [x] No `docs/design.md` or `docs/design/` exists. Historical research
+       remains under `docs/research/`. Existing open issues track the
+       hardware and image gaps described in README (#28, #30–#33, #35,
+       #37, #45); no new unsupported promise was found.
+
 ### Issue #55 — December 2026 Go form parsing advisory (2026-12-14)
 1. [x] Both a93abb3 goldens contain the same agent binary (sha256
        0c55be2275c7b06ab9913e122df85933b0ab3872bd29db4df9500b5299963412),

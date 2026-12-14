@@ -10,6 +10,10 @@ A bare metal server management and provisioning system that runs as a boot image
 - **Boot image** based on Alpine Linux with a custom init script, built as two goldens: a 4K GPT disk for network boot through stormbootx, and a hybrid BIOS+UEFI ISO for BMC virtual CD and USB
 - Boots, discovers hardware, and exposes management interfaces over the network
 
+The agent reads one runtime setting: `PORT` sets the JSON API listener
+(default `8080`). The web UI and its `/api/` proxy always listen on port 80;
+Dropbear listens on port 22. The boot `init` script does not set `PORT`.
+
 ## Quick Start
 
 Built on fresh build VMs as two stormcentral **media goldens**, one
@@ -91,8 +95,12 @@ Wipe errors use an `error` object with `device`, `step` and `message`.
 
 `{dev}` on the disk routes must be a plain kernel name (`sda`, `sda1`, `nvme0n1p2`: letters, digits, `_ . : -`, starting with a letter or digit) or the call is 400; a name not under `/sys/class/block` is 404. No request value is ever run through a shell: every command takes its values as separate arguments (#38).
 
-Form parameters on firmware update, disk partition, disk format and image
-requests accept URL-encoded and multipart request bodies.
+Form parameters on firmware update, BIOS update, disk partition, disk format
+and image requests accept URL query parameters, URL-encoded bodies and
+multipart bodies. `POST /disks/image/{dev}` requires `url` and `sha256`;
+`keep_local_conf` defaults to false. With no firmware update `url`, the
+handler selects a bundled Mellanox firmware file and verifies it against
+the device before burning it.
 
 ### Firmware & BIOS
 
@@ -101,7 +109,7 @@ requests accept URL-encoded and multipart request bodies.
 | GET | `/firmware` | List bundled Mellanox firmware files (`/usr/share/firmware/mellanox/*.bin`) |
 | POST | `/firmware/update` | Update Mellanox NIC firmware. Parameters: `device=<pci_addr>` (`05:00.0` or `0000:05:00.0`, anything else is 400), optional `url=<firmware_url>` (http(s) only, else 400) |
 | GET | `/bios` | BIOS version and update availability (known boards: X9SRD-F → 3.2b, file in `/usr/share/firmware/bios/`) |
-| POST | `/bios/update` | Update BIOS via flashrom (checks board compatibility, requires `force=true`). Goldens carry no BIOS file today (#28), so there is nothing to apply |
+| POST | `/bios/update` | Check board/version, firmware file and flashrom probe; only flash when `force=true` (default: false). Goldens carry no BIOS file today (#28), so there is nothing to apply |
 | POST | `/bios/configure` | JSON `{"quick_boot", "quiet_boot", "disable_pxe_nics"}`: quick/quiet boot through `sum`, PXE removed from the EFI boot entries of the named NICs through `efibootmgr`. A filter names NIC drivers or vendors (`mellanox`, `mlx4`, `intel`), never boot-entry text; an entry is removed only when it carries the MAC of a matching NIC, and nothing is removed if no network entry of another NIC would remain (#39) |
 | GET | `/bios/config` | The whole BIOS configuration file (`sum -c GetCurrentBiosCfg`), returned as-is (text, or XML on newer boards) |
 | POST | `/bios/config` | Apply a file from `GET /bios/config` as the request body (`sum -c ChangeBiosCfg`); takes effect on the next reboot |
@@ -401,6 +409,14 @@ pxeimage` and `make iso` still run `build.sh` and `build-iso.sh` with their
 defaults (output in `pxeimage/boot/` and `./baremetalservices.iso`), but goldens
 come only from `deploy/build-golden.sh`. `pxeimage/boot/pxelinux.*` are left over
 from the retired TFTP deploy.
+
+Build script overrides are `BUILD_DIR` (temporary rootfs), `OUTPUT_DIR`
+(`pxeimage/boot`), `BOOT_DIR` (`pxeimage/boot`), `ISO_OUTPUT`
+(`./baremetalservices.iso`), `SYSLINUX_CACHE` (`pxeimage/.syslinux-cache`),
+`UKI_STUB` (`/usr/lib/systemd/boot/efi/linuxx64.efi.stub`) and `CMDLINE`
+(the -maint kernel command line shown above). The golden recipe supplies
+its own scratch and output paths. Its Go entry points set `GOTOOLCHAIN=auto`
+and check both the selected toolchain and packaged binary.
 
 Build host needs: Go 1.26.12+ on the 1.26 branch, 1.27.5+ on 1.27, or 1.28+;
 curl, cpio, gzip, unzip, depmod, xorriso,

@@ -15,8 +15,9 @@ erase command. If it cannot list partitions, it returns 500.
 
 The handler reads `nvme id-ctrl /dev/nvmeX -o json` before formatting a
 namespace. If Format NVM attributes say format or secure erase applies to all
-namespaces, any sibling namespace causes 409. An unreadable attribute or
-namespace list causes 500. No format runs in either case.
+namespaces, it lists that controller's namespaces; any sibling causes 409.
+An unreadable attribute, or an unreadable namespace list when a list is
+needed, causes 500. No format runs in either case.
 
 Otherwise it runs `nvme format /dev/{dev} --ses=1`. A successful format must
 read back as zero at the head, tail and sample points across the namespace.
@@ -24,9 +25,10 @@ If that read-back is nonzero, the handler writes zeros over the entire
 namespace and verifies those points again; success reports
 `data.method = "nvme-format+zero"`. A failed format tries `blkdiscard`, then
 the full zero write and verification. Discard is best effort. A failed size
-lookup, zero write or verification returns 500. The response includes
-`data.method`, `data.size_bytes`, `data.verified`, and, where applicable,
-`data.format_readback`, `data.blkdiscard` and `data.zero`.
+lookup, zero write or verification returns 500. The response's `data` is a
+map of strings: it includes `method`, decimal `size_bytes`, `verified`
+(a description of the zero sample points) and, where applicable,
+`format_readback`, `blkdiscard` and `zero`.
 
 ## ATA and other non-NVMe disks
 

@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### 2026-12-14
+- **docs:** Rechecked code changes since 2026-12-06 against README, secure-erase API documentation and CLAUDE.md; clarified ports, form parsing, defaults, build overrides, NVMe controller-scope checks and response fields. Existing issues continue to track unverified hardware paths and missing image inputs.
 - **fix(build):** Require a Go release with the December 2026 multipart form parsing fix (1.26.12 or 1.27.5 or newer), allow automatic toolchain selection on build VMs set to `GOTOOLCHAIN=local`, and check the version embedded in the agent before packaging either golden (#55).
 - **test:** Exercise normal multipart form requests at firmware, partition, format and image handlers (#55).
 - **fix(api):** Let `FormValue` parse multipart fields in firmware, partition, format and BIOS update handlers instead of pre-populating only URL-encoded form values (#55).
