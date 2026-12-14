@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### 2026-12-14
+- **fix(secure-erase):** Refuse NVMe secure erase when controller Format NVM attributes could erase sibling namespaces; fail closed if controller scope cannot be established (finding 28d7f2f82135, #53).
+
 ### 2026-12-12
 - **fix(secure-erase):** Refuse disks with a mounted, swap, or held partition before ATA or NVMe erase commands (finding d2df21a352bd, #52).
 - **fix(secure-erase):** Read ATA security support only from the `hdparm -I` Security section; an explicit `not supported` now takes the zero-and-verify path (finding eb5816cccbdd, #52).

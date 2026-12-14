@@ -1661,6 +1661,15 @@ func handleDiskSecureErase(w http.ResponseWriter, r *http.Request) {
 
 	// NVMe secure erase
 	if strings.HasPrefix(dev, "nvme") {
+		siblings, err := nvmeFormatSiblings(dev)
+		if err != nil {
+			sendJSON(w, http.StatusInternalServerError, APIResponse{Status: "error", Error: "Cannot establish NVMe format scope: " + err.Error()})
+			return
+		}
+		if len(siblings) != 0 {
+			sendJSON(w, http.StatusConflict, APIResponse{Status: "error", Error: "NVMe format may erase sibling namespaces: " + strings.Join(siblings, ", ")})
+			return
+		}
 		results["method"] = "nvme-format"
 		out, formatErr := secureEraseCommand("nvme", "format", devPath, "--ses=1")
 		if formatErr != nil {

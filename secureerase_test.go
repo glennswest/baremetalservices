@@ -15,17 +15,27 @@ import (
 func secureEraseFixture(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
-	oldClass, oldBlock := sysClassBlockDir, sysBlockDir
+	oldClass, oldBlock, oldNVMe := sysClassBlockDir, sysBlockDir, sysClassNVMeDir
 	oldCommand, oldIdentify := secureEraseCommand, secureEraseIdentify
 	oldZero, oldVerify := secureEraseZeroAndVerify, secureEraseVerifyZeroed
 	oldMounts, oldSwaps := procMounts, procSwaps
 	t.Cleanup(func() {
-		sysClassBlockDir, sysBlockDir = oldClass, oldBlock
+		sysClassBlockDir, sysBlockDir, sysClassNVMeDir = oldClass, oldBlock, oldNVMe
 		secureEraseCommand, secureEraseIdentify = oldCommand, oldIdentify
 		secureEraseZeroAndVerify, secureEraseVerifyZeroed = oldZero, oldVerify
 		procMounts, procSwaps = oldMounts, oldSwaps
 	})
 	sysClassBlockDir, sysBlockDir = filepath.Join(root, "class"), filepath.Join(root, "block")
+	sysClassNVMeDir = filepath.Join(root, "nvme")
+	if err := os.MkdirAll(filepath.Join(sysClassNVMeDir, "nvme0", "nvme0n1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	secureEraseIdentify = func(name string, args ...string) (string, error) {
+		if name != "nvme" || !reflect.DeepEqual(args, []string{"id-ctrl", "/dev/nvme0", "-o", "json"}) {
+			t.Fatalf("unexpected identify command %s %v", name, args)
+		}
+		return `{"fna":0}`, nil
+	}
 	procMounts, procSwaps = filepath.Join(root, "mounts"), filepath.Join(root, "swaps")
 	for _, path := range []string{procMounts, procSwaps} {
 		if err := os.WriteFile(path, nil, 0o644); err != nil {
@@ -169,6 +179,56 @@ func TestSecureEraseWithoutATASecurityZeroesDisk(t *testing.T) {
 	}
 	if want := []string{"blkdiscard /dev/sda", "zero /dev/sda"}; !reflect.DeepEqual(calls, want) {
 		t.Errorf("calls %v, want %v", calls, want)
+	}
+}
+
+// 28d7f2f82135: FNA bits 0 and 1 can make a namespace format erase its
+// siblings. Refuse before any format, discard, or zero write.
+func TestNVMESecureEraseControllerScope(t *testing.T) {
+	for _, tc := range []struct {
+		name, identify string
+		identifyErr    error
+		withSibling    bool
+		wantCode       int
+		wantError      string
+	}{
+		{"controller-wide format", `{"fna":3}`, nil, true, 409, "nvme0n2"},
+		{"controller-wide secure erase", `{"fna":2}`, nil, true, 409, "nvme0n2"},
+		{"namespace-only format", `{"fna":0}`, nil, true, 200, ""},
+		{"single namespace", `{"fna":3}`, nil, false, 200, ""},
+		{"unknown FNA", `{}`, nil, false, 500, "Format NVM attributes"},
+		{"identify failure", "", errors.New("identify failed"), false, 500, "identify failed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			secureEraseFixture(t)
+			if tc.withSibling {
+				if err := os.MkdirAll(filepath.Join(sysClassNVMeDir, "nvme0", "nvme0n2"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			secureEraseIdentify = func(name string, args ...string) (string, error) {
+				if name != "nvme" || !reflect.DeepEqual(args, []string{"id-ctrl", "/dev/nvme0", "-o", "json"}) {
+					t.Fatalf("unexpected identify command %s %v", name, args)
+				}
+				return tc.identify, tc.identifyErr
+			}
+			var commands []string
+			secureEraseCommand = func(name string, args ...string) (string, error) {
+				commands = append(commands, name+" "+strings.Join(args, " "))
+				return "", nil
+			}
+			secureEraseVerifyZeroed = func(string, int64) error { return nil }
+			code, answer := callSecureErase(t, "nvme0n1")
+			if code != tc.wantCode || !strings.Contains(answer.Error, tc.wantError) {
+				t.Fatalf("code %d answer %+v", code, answer)
+			}
+			if tc.wantCode != 200 && len(commands) != 0 {
+				t.Errorf("refused request ran commands: %v", commands)
+			}
+			if tc.wantCode == 200 && !reflect.DeepEqual(commands, []string{"nvme format /dev/nvme0n1 --ses=1"}) {
+				t.Errorf("safe request commands: %v", commands)
+			}
+		})
 	}
 }
 
