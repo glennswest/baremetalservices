@@ -2,6 +2,7 @@
 # Build both goldens and boot each the way it is used (#2):
 #   sc-build test/run.sh
 set -euo pipefail
+export GOTOOLCHAIN=auto
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 export TMPDIR="${TMPDIR:-$ROOT/tmp}"; mkdir -p "$TMPDIR"

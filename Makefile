@@ -4,6 +4,7 @@
 # `sc-build test/run.sh`); the targets below are for local development.
 BINARY=baremetalservices
 VERSION=1.0.0
+export GOTOOLCHAIN=auto
 
 check-go:
 	bash deploy/check-go-toolchain.sh

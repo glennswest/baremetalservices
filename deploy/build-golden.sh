@@ -20,6 +20,7 @@
 # OUT also gets vmlinuz, initramfs, BUILD and SHA256SUMS (logged by the build).
 # Unprivileged; everything outside OUT is in a mktemp dir under $TMPDIR.
 set -euo pipefail
+export GOTOOLCHAIN=auto
 
 say() { printf '==> %s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }

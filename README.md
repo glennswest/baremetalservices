@@ -376,7 +376,9 @@ unprivileged and keeps everything under `$TMPDIR` and `OUT`:
 1. Require Go 1.26.12 or 1.27.5 or newer, then `go build` the agent
    (static, linux/amd64). The build checks the version embedded in the
    binary before packaging it; the `BUILD` manifest records the Go version.
-   This floor covers [GO-2026-7037](https://pkg.go.dev/vuln/GO-2026-7037).
+   Build entry points set `GOTOOLCHAIN=auto` so a host with an older Go can
+   fetch the version required by `go.mod`. This floor covers
+   [GO-2026-7037](https://pkg.go.dev/vuln/GO-2026-7037).
 2. `pxeimage/build.sh`: Alpine 3.20 rootfs (end of life since 2026-04-01, so no security fixes; move to 3.22/3.23 is #33) + `linux-lts` kernel and all its
    modules + tools, every package found by name in the Alpine index (a missing
    required package fails the build), packed as a root-owned gzip cpio.
