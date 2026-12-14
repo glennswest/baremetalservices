@@ -12,8 +12,9 @@ A bare metal server management and provisioning system that runs as a boot image
 
 ## Quick Start
 
-Built on a fresh `sc-build` VM (dev.g8.lo is retired) as two stormcentral **media goldens** from
-one image build — never on server1, never with podman, no `make deploy`:
+Built on fresh build VMs as two stormcentral **media goldens**, one
+recipe invocation per golden. The retired dev host, server1, podman and
+`make deploy` are not part of the build:
 
 | Golden | Bytes | Used for |
 |--------|-------|----------|
@@ -29,10 +30,10 @@ On hardware, the -maint golden has been network-booted through stormbootx only o
 sc-build test/run.sh
 
 # Request the goldens (stormcentral runs deploy/build-golden.sh on a build VM)
-stormcentral component build baremetalservices      --url http://stormcentral.g8.lo
-stormcentral component build baremetalservices-maint --url http://stormcentral.g8.lo
+stormcentral component build baremetalservices --no-wait --url http://stormcentral.g8.lo
+stormcentral component build baremetalservices-maint --no-wait --url http://stormcentral.g8.lo
 
-# Run the agent locally for development
+# Run the agent locally for development (binding port 80 requires privilege)
 make run
 ```
 
@@ -44,7 +45,7 @@ lists them as optional rows, and minismbd shares them for BMC virtual media.
 
 No authentication, by design (owner's decision, #23/#25): the image is a
 throwaway on each use, so no call carries a token or key, and anyone who can
-reach the blade can wipe its disks or reflash its firmware. `GET /` lists every endpoint. All API responses use the format:
+reach the blade can wipe its disks or reflash its firmware. `GET /` lists every endpoint. Most API responses use this envelope (`data`, `message` and `error` are omitted when empty):
 ```json
 {
   "status": "ok",
@@ -52,6 +53,9 @@ reach the blade can wipe its disks or reflash its firmware. `GET /` lists every 
   "data": { ... }
 }
 ```
+
+`GET /bios/config` returns the raw SUM configuration file, not JSON.
+Wipe errors use an `error` object with `device`, `step` and `message`.
 
 ### System Information
 
@@ -83,7 +87,7 @@ reach the blade can wipe its disks or reflash its firmware. `GET /` lists every 
 | POST | `/disks/wipe` | Wipe and verify all **data** disks. Never the boot device, USB or removable media, or a disk with a stormbootx ESP (`stormboot/`); those are listed under `skipped` with the reason. Name one with `/disks/wipe/{dev}` to wipe it (#47, see below) |
 | POST | `/disks/wipe/{dev}` | Wipe and verify one whole disk, whatever it is: the boot stick too (see below) |
 | POST | `/disks/image/{dev}` | Write a raw boot image to a whole disk (a boot stick) and verify it (see below) |
-| POST | `/disks/secure-erase/{dev}` | Whole disks only (partition names return 400); mounted, swap, or held disks and partitions return 409 before an erase command. ATA Secure Erase (hdparm) for SATA, nvme format for NVMe. Before NVMe format, the agent reads controller Format NVM attributes; when format or secure erase could affect every namespace, sibling namespaces cause a 409 naming them. An unreadable controller capability or namespace list fails closed. A successful NVMe format is checked by zero read-back; a nonzero read-back triggers a full zero write and verification because a user data erase can leave an indeterminate read pattern. If format fails, discard is best effort, then the entire disk is zeroed and read back. A disk whose `hdparm -I` Security section lacks a `supported` line is likewise zeroed end to end (blkdiscard first where it works) and read back past the cache at 16 points, head and tail included; any failed write or non-zero read after zero-fill is HTTP 500. If an ATA erase fails after setting the temporary password, the agent attempts to disable security and reports whether cleanup succeeded; if it failed, the answer names the password needed for recovery (#39, #49, #51, #52, #53) |
+| POST | `/disks/secure-erase/{dev}` | Erase one whole disk. Rejects partitions, in-use disks and unsafe NVMe controller scope before an erase command. ATA security erase, NVMe format and zero-write fallback are detailed in [Secure erase](docs/secure-erase.md). |
 
 `{dev}` on the disk routes must be a plain kernel name (`sda`, `sda1`, `nvme0n1p2`: letters, digits, `_ . : -`, starting with a letter or digit) or the call is 400; a name not under `/sys/class/block` is 404. No request value is ever run through a shell: every command takes its values as separate arguments (#38).
 
@@ -131,11 +135,6 @@ curl -X POST http://server1:8080/disks/secure-erase/sda
 
 # Wipe a specific disk
 curl -X POST http://server1:8080/disks/wipe/sda
-
-# Upgrade a node's USB boot stick (sdb here) to a new stormbootx image,
-# keeping its stormboot/local.conf (and name/tag) — sha256 is required
-curl -X POST http://forge1:8080/disks/image/sdb \
-  -d url=http://server/stormbootx-rustnic-usb.img -d sha256=<64 hex> -d keep_local_conf=true
 
 # Reset IPMI credentials
 curl -X POST http://server1:8080/ipmi/reset
@@ -229,18 +228,18 @@ per-step data:
   `check disk` (a whole disk, size not 0), `read partitions`, `in-use check`.
 
 Unlike the other endpoints, the wipe's `error` is an object, not a string.
-The all-disks form wipes every `lsblk` disk, BMC virtual media and USB
-sticks included, so a drive with no medium fails it at `check disk`.
+The all-disks form checks the boot and removable-media protections above
+before acting on each disk. A named disk with no medium fails at `check disk`.
 
 Verified on a real blade (#24, 2026-10-10): server1's Seagate ST2000DM008
 HDD (4 partitions) wiped in the -maint image to `ok`, `verified: true`, no
 `blkdiscard` step, no partitions left. The SSD path (blkdiscard) is checked
 under QEMU only.
 
-An image write (`POST /disks/image/{dev}`, #36) puts a raw disk image — a
-stormbootx golden's `boot/<golden>-usb.img`, say — onto a whole disk, so a
-node's boot stick is upgraded from the maintenance image instead of being
-served. Parameters (form or query): `url=` (http/https, required),
+An image write (`POST /disks/image/{dev}`, #36) puts a raw disk image onto a
+whole disk. The original boot-stick upgrade use was withdrawn by the owner;
+whether to retain this endpoint is tracked in #37. It has run under QEMU,
+not on a real node. Parameters (form or query): `url=` (http/https, required),
 `sha256=` (64 hex digits, required), `keep_local_conf=true` (optional).
 One disk operation runs at a time: an image write, a wipe, a partition, a
 format or a secure erase holds one lock from its device checks to its

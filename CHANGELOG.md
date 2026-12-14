@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### 2026-12-14
+- **docs:** Reconciled README and CLAUDE.md with secure-erase changes since 2026-11-29; added `docs/secure-erase.md` and corrected the API response, protected all-disks wipe, raw-image use and separate golden-build descriptions (#54).
 - **fix(secure-erase):** Refuse NVMe secure erase when controller Format NVM attributes could erase sibling namespaces; fail closed if controller scope cannot be established (finding 28d7f2f82135, #53).
 
 ### 2026-12-12

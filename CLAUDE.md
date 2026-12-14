@@ -13,8 +13,20 @@ initramfs + Go agent (`main.go`) exposing hardware, disk, SMART, IPMI, BIOS
   `baremetalservices-maint` 4K network-boot disk), boot helpers with stormipmi.
 - API port: `PORT` env (default 8080); web UI fixed on :80. No auth, by
   owner's decision (#23/#25): no token or key on any call. Do not raise auth again.
+- Secure erase: whole disks only; reject in-use devices and NVMe formats that
+  may affect sibling namespaces. See `docs/secure-erase.md` for the API paths,
+  fallbacks, response fields and verification limits.
 
 ## Work plan
+
+### Documentation refresh (2026-12-14)
+1. [x] Compare `git log --since=2026-11-29` with the current handlers and
+       image recipes: #51–#53 changed secure erase, its parser and guards.
+2. [x] Correct README response, all-disks wipe and golden-build descriptions;
+       document the current secure-erase behavior in `docs/secure-erase.md`
+       and track the unsupported README promises as #54.
+3. [x] No `docs/design.md` or `docs/design/` exists; `docs/research/` records
+       dated research and is retained as historical evidence.
 
 ### Issue #53 — NVMe controller-wide secure erase finding (2026-12-14)
 1. [x] 28d7f2f82135: inspect NVMe controller FNA before format; refuse a
@@ -159,15 +171,15 @@ the next wipe there names it in `error`/`verdicts`.
        #39 virtio erase disks show up). Image requested; #40 closed.
 
 ### Issue #39 — review: 4 major findings in main.go (P1, 2026-11-20)
-1. [ ] 516e4f885acb: secure-erase fallback (no ATA security) zeroes the whole
+1. [x] 516e4f885acb: secure-erase fallback (no ATA security) zeroes the whole
        device in Go (no dd), reads back head/tail/samples past the cache, and
        answers 500 unless the write and the read-back both succeed.
-2. [ ] 8fe507b0417b: disable_pxe_nics resolves filters to physical NICs, maps
+2. [x] 8fe507b0417b: disable_pxe_nics resolves filters to physical NICs, maps
        EFI PXE entries to NICs by MAC only (no description matching), and
        refuses when no PXE entry of a kept NIC would remain.
-3. [ ] be3bdc3dcdf0: NVMe smart_health from critical_warning (0 PASSED,
+3. [x] be3bdc3dcdf0: NVMe smart_health from critical_warning (0 PASSED,
        else FAILED, unreadable -> unknown).
-4. [ ] c2bfa5d76292: mstflintCache behind a mutex, published once filled.
+4. [x] c2bfa5d76292: mstflintCache behind a mutex, published once filled.
 5. [x] Unit tests per finding; boot test: NVMe health PASSED then FAILED
        (QMP qom-set smart_critical_warning), virtio disk secure-erase
        fallback verified zero / read-only disk refused. sc-build test/run.sh
@@ -207,16 +219,17 @@ For forge1's stormbootx USB stick (owner: "dont serve it, upgrade the image on u
        The endpoint and the USB init fix stay on main (images requested at
        5f9c650); never run on a real node. Remove the endpoint if the owner asks.
 
-### Open issues not yet worked (docs refresh 2026-11-14; code changed since 2026-11-07 only by #36)
+### Open issues (documentation audit 2026-12-14)
 - #32 (P1): `handleIPMIReset` (main.go) writes ADMIN/ADMIN itself; keep the configured login instead.
 - #33 (P2): `pxeimage/build.sh` pulls Alpine v3.20 (EOL 2026-04-01); move to 3.22/3.23.
 - #30 (P2): `/disks` full SMART set as numbers (`smartctl -x -j`).
 - #31: maint UKI ignores the ACPI power button (needs acpid or an input reader running poweroff).
 - #27 (P3): init's boot messages do not reach the serial consoles.
 - #28 (P3): decision on where the X9SRD-F BIOS 3.2b file comes from.
-- #45 (P3, needs-owner): in-band sum BIOS config on a real X9 (split from #14);
-  waits for the owner to name an X9 and a day; sum_bios.ko source is an owner decision.
-- #29 (P3): this file's #2 notes are stale once stormcentral#236/stormbootx#56 closed (done above).
+- #45 (P3): in-band sum BIOS config on a real X9 (split from #14);
+  the hardware run and sum_bios.ko source remain open.
+- #37 (P3): owner decision on retaining the withdrawn raw disk-image endpoint.
+- #35 (P3): real-hardware SSD/NVMe `blkdiscard` path is unverified.
 
 ### Issue #14 — sum is glibc, the image is musl (closed 2026-11-25; in-band split to #45)
 1. [x] build.sh ships Debian trixie's glibc runtime (libc6, libgcc-s1, zlib1g,
