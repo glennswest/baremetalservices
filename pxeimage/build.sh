@@ -28,8 +28,10 @@ chmod +x "$BUILD_DIR/init"
 if [ ! -f "$PROJECT_DIR/baremetalservices-linux" ]; then
     echo "Building baremetalservices binary..."
     cd "$PROJECT_DIR"
+    bash deploy/check-go-toolchain.sh
     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o baremetalservices-linux .
 fi
+bash "$PROJECT_DIR/deploy/check-go-toolchain.sh" "$PROJECT_DIR/baremetalservices-linux"
 
 # Copy the binary
 echo "Installing baremetalservices binary..."

@@ -5,6 +5,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 export TMPDIR="${TMPDIR:-$ROOT/tmp}"; mkdir -p "$TMPDIR"
+bash test/check-go-toolchain.sh
 # Two commands, not `a && b`: set -e does not stop on a failed `a` in a list (#47)
 go vet ./...
 go test ./...

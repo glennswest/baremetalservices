@@ -46,8 +46,10 @@ trap 'rm -rf "$WORK"' EXIT
 export TMPDIR="$WORK"
 
 say "agent binary (commit ${COMMIT:0:7})"
+(cd "$ROOT" && bash deploy/check-go-toolchain.sh)
 (cd "$ROOT" && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
     go build -trimpath -ldflags="-s -w" -o "$WORK/baremetalservices-linux" .)
+(cd "$ROOT" && bash deploy/check-go-toolchain.sh "$WORK/baremetalservices-linux")
 cp "$WORK/baremetalservices-linux" "$ROOT/baremetalservices-linux"   # gitignored; build.sh takes it
 
 say "kernel + initramfs"
@@ -76,6 +78,7 @@ mv "$WORK/SHA256SUMS" "$OUT/SHA256SUMS"
     echo "golden   = $GOLDEN"
     echo "repo     = glennswest/baremetalservices"
     echo "commit   = $COMMIT"
+    echo "go       = $(cd "$ROOT" && go env GOVERSION)"
     echo "kernel   = $(file -b "$OUT/vmlinuz" 2>/dev/null | grep -o 'version [^ ]*' || echo unknown)"
 } > "$OUT/BUILD"
 say "golden $GOLDEN: $(du -sh "$OUT/boot/$GOLDEN.iso" | cut -f1)"

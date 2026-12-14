@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### 2026-12-14
+- **fix(build):** Require a Go release with the December 2026 multipart form parsing fix (1.26.12 or 1.27.5 or newer) and check the version embedded in the agent before packaging either golden (#55).
+- **test:** Exercise normal multipart form requests at firmware, partition, format and image handlers (#55).
 - **docs:** Reconciled README and CLAUDE.md with secure-erase changes since 2026-11-29; added `docs/secure-erase.md` and corrected the API response, protected all-disks wipe, raw-image use and separate golden-build descriptions (#54).
 - **fix(secure-erase):** Refuse NVMe secure erase when controller Format NVM attributes could erase sibling namespaces; fail closed if controller scope cannot be established (finding 28d7f2f82135, #53).
 

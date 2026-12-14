@@ -7,6 +7,8 @@ initramfs + Go agent (`main.go`) exposing hardware, disk, SMART, IPMI, BIOS
 - Version: `VERSION` in `Makefile` (1.0.0). No tags yet.
 - Build: through `sc-build` only (fresh build VM; dev.g8.lo is retired). No podman,
   no builds on server1; `make deploy` to pxe.g10.lo is retired.
+- Go: `go.mod` requires 1.26.12; golden packaging checks the actual binary
+  against the December 2026 advisory floor (1.26.12 or 1.27.5).
 - Tests: `go test ./...` (pure parsers); `sc-build test/run.sh` builds both
   goldens and boots them under QEMU.
 - Ships as two stormcentral media goldens (`baremetalservices` ISO,
@@ -20,10 +22,12 @@ initramfs + Go agent (`main.go`) exposing hardware, disk, SMART, IPMI, BIOS
 ## Work plan
 
 ### Issue #55 — December 2026 Go form parsing advisory (2026-12-14)
-1. [ ] Verify the Go build version embedded in both current goldens.
-2. [ ] Require a patched toolchain for every agent build and reject an
+1. [x] Both a93abb3 goldens contain the same agent binary (sha256
+       0c55be2275c7b06ab9913e122df85933b0ab3872bd29db4df9500b5299963412),
+       whose embedded Go version is 1.26.11.
+2. [x] Require a patched toolchain for every agent build and reject an
        agent binary made with an affected Go release.
-3. [ ] Exercise normal multipart form requests at affected handlers.
+3. [x] Exercise normal multipart form requests at affected handlers.
 4. [ ] One pushed-commit build and one batched QEMU test round; request
        refreshed media goldens after verification.
 
