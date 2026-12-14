@@ -16,6 +16,13 @@ initramfs + Go agent (`main.go`) exposing hardware, disk, SMART, IPMI, BIOS
 
 ## Work plan
 
+### Issue #53 — NVMe controller-wide secure erase finding (2026-12-14)
+1. [ ] 28d7f2f82135: inspect NVMe controller FNA before format; refuse a
+       controller-wide format or secure erase when sibling namespaces exist.
+2. [ ] Handler regression for FNA 0x3 with two namespaces, plus safe and
+       unreadable capability cases.
+3. [ ] One pushed-commit `sc-build --wait` and one batched test round.
+
 ### Issue #52 — secure erase review findings (2026-12-12)
 1. [x] d2df21a352bd: refuse mounted, swap, or held whole disks and
        partitions before any secure erase command.
