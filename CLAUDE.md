@@ -19,6 +19,14 @@ initramfs + Go agent (`main.go`) exposing hardware, disk, SMART, IPMI, BIOS
 
 ## Work plan
 
+### Issue #55 — December 2026 Go form parsing advisory (2026-12-14)
+1. [ ] Verify the Go build version embedded in both current goldens.
+2. [ ] Require a patched toolchain for every agent build and reject an
+       agent binary made with an affected Go release.
+3. [ ] Exercise normal multipart form requests at affected handlers.
+4. [ ] One pushed-commit build and one batched QEMU test round; request
+       refreshed media goldens after verification.
+
 ### Documentation refresh (2026-12-14)
 1. [x] Compare `git log --since=2026-11-29` with the current handlers and
        image recipes: #51–#53 changed secure erase, its parser and guards.
