@@ -21,7 +21,11 @@ initramfs + Go agent (`main.go`) exposing hardware, disk, SMART, IPMI, BIOS
        controller-wide format or secure erase when sibling namespaces exist.
 2. [x] Handler regression for FNA 0x3 with two namespaces, plus safe and
        unreadable capability cases.
-3. [ ] One pushed-commit `sc-build --wait` and one batched test round.
+3. [x] `sc-build --wait test/run.sh` passed at a769ca1 (job aafd25ba53):
+       go vet, go test, and QEMU boots of the maintenance disk, UEFI ISO,
+       and BIOS ISO all passed. The handler test refused FNA 0x3 with two
+       namespaces before any erase command; QEMU verified the single
+       namespace NVMe format and zero read-back in all three boot modes.
 
 ### Issue #52 — secure erase review findings (2026-12-12)
 1. [x] d2df21a352bd: refuse mounted, swap, or held whole disks and
